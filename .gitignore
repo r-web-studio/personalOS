@@ -1,0 +1,38 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# next.js
+.next/
+out/
+next-env.d.ts
+
+# production
+build/
+dist/
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+pnpm-debug.log*
+
+# env files — NEVER commit secrets
+.env
+.env.local
+.env.*.local
+
+# prisma generated client
+packages/db/src/generated/
+
+# typescript
+*.tsbuildinfo
+
+# test
+coverage/
+
+# editors
+.vscode/
+.idea/

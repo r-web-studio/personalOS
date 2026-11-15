@@ -1,0 +1,17 @@
+{
+  "name": "personal-os",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "pnpm --filter web dev",
+    "build": "pnpm --filter web build",
+    "start": "pnpm --filter web start",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "db:generate": "pnpm --filter @personal-os/db generate",
+    "db:push": "pnpm --filter @personal-os/db push",
+    "db:migrate": "pnpm --filter @personal-os/db migrate",
+    "env:sync": "node scripts/sync-env.mjs"
+  },
+  "packageManager": "pnpm@11.5.3"
+}

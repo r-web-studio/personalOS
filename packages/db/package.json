@@ -1,0 +1,22 @@
+{
+  "name": "@personal-os/db",
+  "private": true,
+  "version": "0.1.0",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "generate": "prisma generate",
+    "push": "prisma db push",
+    "migrate": "prisma migrate dev",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@prisma/client": "6.19.3"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "prisma": "6.19.3",
+    "tsx": "^4.20.3",
+    "typescript": "5.9.3"
+  }
+}

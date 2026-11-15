@@ -1,0 +1,14 @@
+diff --git a/dist/build/webpack/plugins/next-trace-entrypoints-plugin.js b/dist/build/webpack/plugins/next-trace-entrypoints-plugin.js
+index 35a5047b7d7248f2590261e6c0839b163c2df2cf..dfd265172b45847de08efe02f3c9d34485c21353 100644
+--- a/dist/build/webpack/plugins/next-trace-entrypoints-plugin.js
++++ b/dist/build/webpack/plugins/next-trace-entrypoints-plugin.js	
+@@ -325,6 +325,9 @@ class TraceEntryPointsPlugin {
+                     dot: true
+                 });
+                 const ignoreFn = (path)=>{
++                    if (_path.default.isAbsolute(path) && !path.startsWith(this.tracingRoot)) {
++                        return true;
++                    }
+                     return isIgnoreMatcher(path);
+                 };
+                 await finishModulesSpan.traceChild('node-file-trace-plugin', {

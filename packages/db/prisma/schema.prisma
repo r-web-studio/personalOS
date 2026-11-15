@@ -1,0 +1,446 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Users & preferences
+// ---------------------------------------------------------------------------
+
+enum Role {
+  USER
+  ADMIN
+}
+
+model User {
+  id             String    @id @default(cuid())
+  email          String    @unique
+  name           String?
+  passwordHash   String
+  role           Role      @default(USER)
+  telegramChatId String?   @unique
+  telegramUserId String?   @unique
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  preferences         Preferences?
+  taskCategories      TaskCategory[]
+  tasks               Task[]
+  folders             Folder[]
+  notes               Note[]
+  tags                Tag[]
+  categories          Category[]
+  transactions        Transaction[]
+  budgets             Budget[]
+  prayerLogs          PrayerLog[]
+  notificationLogs    NotificationDelivery[]
+  monthlyReviews      MonthlyReview[]
+  prayerTimeOverrides PrayerTimeOverride[]
+}
+
+model Preferences {
+  id     String @id @default(cuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // General
+  language   String @default("en") // en | uz | ru (architecture-ready)
+  timezone   String @default("Asia/Tashkent")
+  currency   String @default("UZS")
+  theme      String @default("dark")
+  name       String? // display name for greetings
+  dailyQuote Boolean @default(false)
+
+  // Location (codes resolve to coordinates in packages/core constants)
+  regionCode String? // one of the 14 administrative units
+  cityCode   String? // city/district within region
+
+  // Prayer settings
+  prayerMethodId       Int    @default(3) // AlAdhan method id; 3 = Muslim World League
+  asrMadhhab           String @default("SHAFI") // SHAFI (school=0) | HANAFI (school=1)
+  prayerNotifications  Boolean @default(true)
+  prayerLeadMinutes    Int    @default(0) // notify N minutes before each prayer
+  prayerNotifyFajr     Boolean @default(true)
+  prayerNotifyDhuhr    Boolean @default(true)
+  prayerNotifyAsr      Boolean @default(true)
+  prayerNotifyMaghrib  Boolean @default(true)
+  prayerNotifyIsha     Boolean @default(true)
+
+  // Notification scheduling (Asia/Tashkent wall clock "HH:MM")
+  dailyAgendaEnabled   Boolean @default(true)
+  dailyAgendaTime      String  @default("07:00")
+  taskRemindersEnabled Boolean @default(true)
+  eveningReviewEnabled Boolean @default(true)
+  eveningReviewTime    String  @default("21:00")
+  budgetInDailyMessage Boolean @default(true)
+  quietHoursStart      String  @default("22:00") // no notifications in [start, end)
+  quietHoursEnd        String  @default("06:00")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Per-user manual corrections (minutes added to provider times), keyed by prayer.
+model PrayerTimeOverride {
+  id       String @id @default(cuid())
+  userId   String
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  prayer   String // FAJR | DHUHR | ASR | MAGHRIB | ISHA
+  offsetMin Int    @default(0)
+
+  @@unique([userId, prayer])
+}
+
+// ---------------------------------------------------------------------------
+// Planner
+// ---------------------------------------------------------------------------
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum TaskStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum RecurrenceUnit {
+  NONE
+  DAILY
+  WEEKLY
+  MONTHLY
+  YEARLY
+}
+
+model TaskCategory {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name   String
+  color  String? // hex, e.g. "#7C8CF8"
+  order  Int    @default(0)
+
+  tasks Task[]
+
+  @@unique([userId, name])
+}
+
+model Task {
+  id          String       @id @default(cuid())
+  userId      String
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String
+  description String?
+  status      TaskStatus   @default(PENDING)
+  priority    TaskPriority @default(MEDIUM)
+  categoryId  String?
+  category    TaskCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  color       String? // optional event color override (hex)
+
+  dueDate     DateTime? // date+optional time; interpret in Asia/Tashkent
+  hasDueTime  Boolean      @default(false)
+  completedAt DateTime?
+  order       Int          @default(0) // manual ordering within (parent, day)
+
+  // Subtasks: self-relation
+  parentId String?
+  parent   Task?   @relation("TaskSubtasks", fields: [parentId], references: [id], onDelete: Cascade)
+  subtasks Task[]  @relation("TaskSubtasks")
+
+  // Recurrence (source task defines the rule; occurrences are spawned on completion)
+  recurrenceUnit     RecurrenceUnit @default(NONE)
+  recurrenceInterval Int            @default(1)
+  recurrenceDays     Int[]          @default([]) // 0=Mon .. 6=Sun for WEEKLY
+  recurrenceEndAt    DateTime?
+  seriesId           String? // groups occurrences of one recurring task
+
+  // Routines / habits: recurring tasks flagged as routine power analytics
+  isRoutine Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  noteLinks NoteTaskLink[]
+
+  @@index([userId, dueDate])
+  @@index([userId, status])
+  @@index([seriesId])
+}
+
+// ---------------------------------------------------------------------------
+// Notes
+// ---------------------------------------------------------------------------
+
+model Folder {
+  id       String  @id @default(cuid())
+  userId   String
+  user     User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name     String
+  parentId String?
+  parent   Folder?  @relation("FolderTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children Folder[] @relation("FolderTree")
+  order    Int     @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  notes Note[]
+
+  @@unique([userId, name])
+}
+
+model Tag {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name   String
+  color  String?
+
+  noteTags NoteTag[]
+
+  @@unique([userId, name])
+}
+
+model Note {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String   @default("")
+  content   String   @default("") // markdown, sanitized on write
+  folderId  String?
+  folder    Folder?  @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  pinned    Boolean  @default(false)
+  archived  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tags     NoteTag[]
+  taskLinks NoteTaskLink[]
+
+  @@index([userId, updatedAt])
+  @@index([userId, pinned])
+}
+
+model NoteTag {
+  noteId String
+  tagId  String
+  note   Note @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  tag    Tag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([noteId, tagId])
+}
+
+model NoteTaskLink {
+  noteId String
+  taskId String
+  note   Note @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  task   Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@id([noteId, taskId])
+}
+
+// ---------------------------------------------------------------------------
+// Finance
+// ---------------------------------------------------------------------------
+
+enum TransactionType {
+  INCOME
+  EXPENSE
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  TRANSFER
+  OTHER
+}
+
+enum BudgetPeriod {
+  DAILY
+  WEEKLY
+  MONTHLY
+}
+
+model Category {
+  id       String          @id @default(cuid())
+  userId   String
+  user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name     String
+  kind     TransactionType
+  color    String?
+  isSystem Boolean         @default(false)
+  order    Int             @default(0)
+
+  transactions Transaction[]
+  budgets      Budget[]
+
+  @@unique([userId, name, kind])
+}
+
+model Transaction {
+  id           String           @id @default(cuid())
+  userId       String
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type         TransactionType
+  amount       Decimal          @db.Decimal(19, 2)
+  currency     String           @default("UZS")
+  occurredAt   DateTime // date (+time when known)
+  categoryId   String?
+  category     Category?        @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  merchant     String?
+  paymentMethod PaymentMethod   @default(CASH)
+  note         String?
+
+  // Recurring expenses
+  recurrenceUnit      RecurrenceUnit @default(NONE)
+  recurrenceInterval  Int            @default(1)
+  nextOccurrenceAt    DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, occurredAt])
+  @@index([userId, type])
+}
+
+model Budget {
+  id         String        @id @default(cuid())
+  userId     String
+  user       User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  period     BudgetPeriod
+  amount     Decimal       @db.Decimal(19, 2)
+  currency   String        @default("UZS")
+  categoryId String? // null = overall budget
+  category   Category?     @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  @@unique([userId, period, categoryId])
+}
+
+// ---------------------------------------------------------------------------
+// Prayer schedule cache & logs
+// ---------------------------------------------------------------------------
+
+model PrayerSchedule {
+  id           String   @id @default(cuid())
+  locationKey  String // regionCode/cityCode (or regionCode alone)
+  date         DateTime @db.Date
+  methodId     Int
+  school       Int // 0 = Shafi, 1 = Hanafi
+  fajr         String // "HH:MM" wall clock, Asia/Tashkent
+  sunrise      String
+  dhuhr        String
+  asr          String
+  maghrib      String
+  isha         String
+  source       String // e.g. "aladhan.com"
+  rawPayload   Json? // provider response for auditability
+  fetchedAt    DateTime @default(now())
+
+  @@unique([locationKey, date, methodId, school])
+  @@index([date])
+}
+
+enum PrayerName {
+  FAJR
+  SUNRISE
+  DHUHR
+  ASR
+  MAGHRIB
+  ISHA
+}
+
+enum PrayerLogStatus {
+  ON_TIME
+  LATE
+  MISSED
+}
+
+model PrayerLog {
+  id     String         @id @default(cuid())
+  userId String
+  user   User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date   DateTime       @db.Date
+  prayer PrayerName
+  status PrayerLogStatus
+
+  @@unique([userId, date, prayer])
+}
+
+// ---------------------------------------------------------------------------
+// Notifications (settings live on Preferences; this is delivery audit/idempotency)
+// ---------------------------------------------------------------------------
+
+enum NotificationType {
+  DAILY_AGENDA
+  PRAYER
+  TASK_REMINDER
+  EVENING_REVIEW
+  BUDGET_ALERT
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED_QUIET
+  SKIPPED_UNAUTHORIZED
+}
+
+model NotificationDelivery {
+  id       String             @id @default(cuid())
+  userId   String
+  user     User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type     NotificationType
+  slot     DateTime // scheduled fire time (UTC instant)
+  dedupeKey String @unique // "<userId>:<type>:<slotISO>[:<refId>]" — prevents duplicate sends
+  status   NotificationStatus @default(PENDING)
+  sentAt   DateTime?
+  error    String?
+  createdAt DateTime          @default(now())
+
+  @@index([userId, type, slot])
+}
+
+// ---------------------------------------------------------------------------
+// Monthly reviews
+// ---------------------------------------------------------------------------
+
+enum ReviewStatus {
+  DRAFT
+  COMPLETED
+}
+
+model MonthlyReview {
+  id     String       @id @default(cuid())
+  userId String
+  user   User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  year   Int
+  month  Int // 1..12
+  status ReviewStatus @default(DRAFT)
+
+  // Auto-computed snapshot from REAL stored data (never fabricated)
+  autoData Json?
+
+  // Manual reflection fields
+  achievements   String?
+  unfinishedGoals String?
+  habitsSummary   String?
+  reflection      String?
+  nextMonthGoals  String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, year, month])
+}

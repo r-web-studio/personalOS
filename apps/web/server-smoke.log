@@ -1,0 +1,10 @@
+$ next start
+   ▲ Next.js 15.5.29
+   - Local:        http://localhost:3000
+   - Network:      http://192.168.77.127:3000
+
+ ✓ Starting...
+ ⚠ Attempted to load @next/swc-win32-x64-msvc, but an error occurred: A dynamic link library (DLL) initialization routine failed.
+\\?\D:\codes and etc\newey-todo-listet\node_modules\.pnpm\@next+swc-win32-x64-msvc@15.5.29\node_modules\@next\swc-win32-x64-msvc\next-swc.win32-x64-msvc.node
+ ✓ Ready in 1817ms
+[ELIFECYCLE] Command failed with exit code 4294967295.
