@@ -7,6 +7,7 @@ import { PrayerProvider, PrayerProviderOptions, PrayerLocation, PrayerTimingsRes
 import { tashkentParts } from "../dates";
 
 const ALADHAN_API = "https://api.aladhan.com/v1/timings";
+const ALADHAN_CALENDAR_API = "https://api.aladhan.com/v1/calendar";
 
 export class AladhanProvider {
   readonly name = "AlAdhan API";
@@ -67,34 +68,41 @@ export class AladhanProvider {
     location: PrayerLocation,
     options: PrayerProviderOptions,
   ): Promise<PrayerTimingsResult[]> {
-    const results: PrayerTimingsResult[] = [];
-    for (let m = 1; m <= 12; m++) {
-      const targetMonth = m;
-      const targetYear = year;
-      // AlAdhan only supports current year; for past/future we fall back to cached
-      try {
-        const date = new Date(targetYear, targetMonth - 1, 15); // mid-month
-        const result = await this.getDay(date, location, options);
-        results.push(result);
-      } catch {
-        // If a specific month fails, push a stub so callers get 12 entries
-        results.push({
-          timings: {
-            fajr: "--:--",
-            sunrise: "--:--",
-            dhuhr: "--:--",
-            asr: "--:--",
-            maghrib: "--:--",
-            isha: "--:--",
-          },
-          source: "AlAdhan API (fallback)",
-          methodId: options.methodId,
-          school: options.school,
-          fetchedAt: new Date(),
-        });
-      }
+    const { lat, lng, locationKey } = location;
+    const methodId = options.methodId;
+    const school = options.school;
+
+    const url = `${ALADHAN_CALENDAR_API}/${year}/${month}?latitude=${lat}&longitude=${lng}&method=${methodId}&school=${school}`;
+
+    const resp = await fetch(url);
+    if (!resp.ok) {
+      throw new Error(`AlAdhan API error ${resp.status} for ${locationKey}`);
     }
-    return results;
+    const data = (await resp.json()) as {
+      data?: Array<{ timings: Record<string, string> }> | null;
+    };
+
+    if (!Array.isArray(data.data) || data.data.length === 0) {
+      throw new Error(`AlAdhan API unexpected response for ${locationKey}`);
+    }
+
+    const source = `AlAdhan API (Method ${methodId}, School ${school === 0 ? "Shafi" : "Hanafi"})`;
+    const fetchedAt = new Date();
+
+    return data.data.map((day) => ({
+      timings: {
+        fajr: this.toTashkentWall(day.timings.Fajr),
+        sunrise: this.toTashkentWall(day.timings.Sunrise),
+        dhuhr: this.toTashkentWall(day.timings.Dhuhr),
+        asr: this.toTashkentWall(day.timings.Asr),
+        maghrib: this.toTashkentWall(day.timings.Maghrib),
+        isha: this.toTashkentWall(day.timings.Isha),
+      },
+      source,
+      methodId,
+      school,
+      fetchedAt,
+    }));
   }
 
   private toTashkentWall(timeStr: string): string {

@@ -219,13 +219,16 @@ export default async function DashboardPage() {
             </dl>
           </section>
 
-          {/* Prayer countdown — honest interim state until Phase 5 */}
+          {/* Prayer times */}
           <section className="card p-5">
-            <h2 className="mb-2 text-sm font-medium text-muted">Next prayer</h2>
+            <h2 className="mb-2 text-sm font-medium text-muted">Prayer times</h2>
             {location ? (
               <p className="text-sm text-dim">
-                Prayer schedule not loaded yet — it appears here once the prayer
-                module is configured.
+                Today&apos;s times, logs and manual corrections are on the{" "}
+                <Link href="/prayers" className="text-accent hover:underline">
+                  Prayers
+                </Link>{" "}
+                page.
               </p>
             ) : (
               <p className="text-sm text-dim">

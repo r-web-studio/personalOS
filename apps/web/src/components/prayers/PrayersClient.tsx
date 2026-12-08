@@ -63,6 +63,8 @@ export function PrayersClient({
   const [overrides, setOverrides] = useState<PrayerOverride[]>([]);
   const [logs, setLogs] = useState<PrayerLog[]>([]);
   const [anchor, setAnchor] = useState(() => tashkentDayKey());
+  const [fromKey, setFromKey] = useState<string>("");
+  const [toKey, setToKey] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState<Set<string>>(new Set());
@@ -70,17 +72,24 @@ export function PrayersClient({
 
   const school = asrMadhhab === "HANAFI" ? 1 : 0;
 
-  const fetchPrayerTimes = useCallback(async (dayKey: string) => {
+  const fetchPrayerTimes = useCallback(async (dayKey?: string, options?: { from?: string; to?: string }) => {
     setLoading(true);
     setError(null);
     try {
       const qs = new URLSearchParams({
-        date: dayKey,
         regionCode: regionCode ?? "",
         cityCode: cityCode ?? "",
         methodId: String(prayerMethodId),
         school: String(school),
       });
+      if (options?.from) {
+        qs.set("from", options.from);
+      }
+      if (options?.to) {
+        qs.set("to", options.to);
+      } else if (dayKey) {
+        qs.set("date", dayKey);
+      }
       const res = await fetch(`/api/prayer?${qs}`, { cache: "no-store" });
       if (!res.ok) throw new Error("Failed to load prayer times");
       const data = (await res.json()) as { timings: PrayerTimings; source: string };
@@ -117,10 +126,10 @@ export function PrayersClient({
   }, []);
 
   useEffect(() => {
-    fetchPrayerTimes(anchor);
+    fetchPrayerTimes(anchor, { from: fromKey, to: toKey });
     fetchOverrides();
     fetchLogs(anchor);
-  }, [anchor, fetchPrayerTimes, fetchOverrides, fetchLogs]);
+  }, [anchor, fromKey, toKey, fetchPrayerTimes, fetchOverrides, fetchLogs]);
 
   const offsetFor = (prayer: string): number =>
     overrides.find((o) => o.prayer === prayer)?.offsetMin ?? 0;
@@ -198,6 +207,9 @@ export function PrayersClient({
     setAnchor((a) => addDaysKey(a, 1));
   const today = () => setAnchor(tashkentDayKey());
 
+  const setFromDate = (value: string) => setFromKey(value);
+  const setToDate = (value: string) => setToKey(value);
+
   if (error) {
     return (
       <div className="card p-5">
@@ -235,8 +247,27 @@ export function PrayersClient({
           <button onClick={nextDay} className="btn btn-ghost" disabled={loading}>
             <ChevronRight className="w-4 h-4" />
           </button>
+          <div className="flex gap-1">
+            <input
+              type="text"
+              placeholder="From"
+              value={fromKey}
+              onChange={(e) => setFromKey(e.target.value)}
+              className="input btn btn-ghost text-xs w-24"
+              disabled={loading}
+            />
+            <span className="text-xs text-dim">to</span>
+            <input
+              type="text"
+              placeholder="To"
+              value={toKey}
+              onChange={(e) => setToKey(e.target.value)}
+              className="input btn btn-ghost text-xs w-24"
+              disabled={loading}
+            />
+          </div>
           <button
-            onClick={() => fetchPrayerTimes(anchor)}
+            onClick={() => fetchPrayerTimes(anchor, { from: fromKey, to: toKey })}
             className="btn btn-ghost"
             disabled={loading}
           >
@@ -248,7 +279,7 @@ export function PrayersClient({
       {/* Today's timings */}
       <section className="card p-5">
         <h2 className="mb-3 text-sm font-medium text-muted">
-          {timings ? "Today&rsquo;s prayer times" : "Loading prayer times…"}
+          {timings ? (fromKey || toKey ? "Date range prayer times" : "Today’s prayer times") : "Loading prayer times…"}
         </h2>
         {loading && !timings ? (
           <p className="py-2 text-sm text-dim">Fetching prayer times from {location.label}…</p>

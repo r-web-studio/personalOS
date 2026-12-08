@@ -11,6 +11,8 @@ import {
   resolveLocation,
   nextDueAfter,
   recurrenceAnchor,
+  addDaysKey,
+  weekdayMon0,
   tashkentDayKey,
   tashkentDayStart,
   tashkentDayEnd,
@@ -749,9 +751,11 @@ if (bot) {
       if (!user) return;
 
       const todayKey = tashkentDayKey();
-      const dayStart = tashkentDayStart(todayKey);
-      const weekStart = new Date(dayStart.getTime() - 7 * 86_400_000);
-      const weekEnd = new Date(dayStart.getTime() + 7 * 86_400_000);
+      // Current ISO week (Mon–Sun) in Asia/Tashkent.
+      const weekStartKey = addDaysKey(todayKey, -weekdayMon0(todayKey));
+      const weekEndKey = addDaysKey(weekStartKey, 7);
+      const weekStart = tashkentDayStart(weekStartKey);
+      const weekEnd = tashkentDayStart(weekEndKey);
 
       const tasks = await prisma.task.findMany({
         where: {
@@ -766,7 +770,7 @@ if (bot) {
       const total = tasks.length;
       const rate = total > 0 ? Math.round((completed / total) * 100) : 0;
 
-      let msg = `📊 *Week Overview*\n`;
+      let msg = `📊 *Week Overview (${weekStartKey} – ${addDaysKey(weekStartKey, 6)})*\n`;
       msg += `Progress: ${completed}/${total} completed (${rate}%)\n\n`;
 
       if (tasks.length === 0) {

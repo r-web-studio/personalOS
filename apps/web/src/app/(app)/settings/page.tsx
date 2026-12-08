@@ -2,6 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { UZBEKISTAN_REGIONS, PRAYER_METHODS, ASR_MADHHABS } from "@personal-os/core";
+import { useTheme } from "@/components/theme/ThemeProvider";
+import type { Theme, Accent } from "@/lib/theme";
+import { ACCENT_DESCRIPTIONS } from "@/lib/theme";
+import { Sun, Moon, Monitor, Palette } from "lucide-react";
 
 type PrayerTimings = {
   fajr: string;
@@ -64,6 +68,30 @@ export default function SettingsPage() {
   const [prayerLastFetched, setPrayerLastFetched] = useState<string | null>(null);
   const [importStatus, setImportStatus] = useState<string>("");
   const [importing, setImporting] = useState(false);
+
+  const { config, setTheme, setAccent, resolved } = useTheme();
+  const [localTheme, setLocalTheme] = useState<Theme>(config.theme);
+  const [localAccent, setLocalAccent] = useState<Accent>(config.accent);
+
+  const THEME_OPTIONS: { value: Theme; label: string; icon: React.ElementType }[] = [
+    { value: "system", label: "System", icon: Monitor },
+    { value: "light", label: "Light", icon: Sun },
+    { value: "dark", label: "Dark", icon: Moon },
+  ];
+
+  const ACCENT_OPTIONS: Accent[] = ["indigo", "emerald", "rose", "amber", "violet", "slate"];
+
+  function handleThemeChange(value: string) {
+    const theme = value as Theme;
+    setLocalTheme(theme);
+    setTheme(theme);
+  }
+
+  function handleAccentChange(value: string) {
+    const accent = value as Accent;
+    setLocalAccent(accent);
+    setAccent(accent);
+  }
 
   const handleExport = () => {
     window.location.href = "/api/export";
@@ -311,24 +339,63 @@ export default function SettingsPage() {
 
       {/* Language & theme */}
       <section className="card p-5">
-        <h2 className="mb-3 text-sm font-medium text-muted">Language & theme</h2>
+        <div className="flex items-center gap-2 mb-3">
+          <Palette size={16} className="text-accent" />
+          <h2 className="text-sm font-medium text-muted">Appearance</h2>
+        </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block space-y-1.5 text-sm">
-            <span className="text-muted">Language</span>
-            <select className="input" value="en" disabled>
-              <option value="en">English</option>
+            <span className="text-muted">Theme</span>
+            <select
+              className="input"
+              value={localTheme}
+              onChange={(e) => handleThemeChange(e.target.value)}
+            >
+              {THEME_OPTIONS.map((o) => {
+                const Icon = o.icon;
+                return (
+                  <option key={o.value} value={o.value}>
+                    <Icon size={14} className="mr-2 inline" /> {o.label}
+                  </option>
+                );
+              })}
             </select>
+            <p className="mt-1 text-xs text-dim">
+              Currently {resolved} mode. System follows your OS preference.
+            </p>
           </label>
           <label className="block space-y-1.5 text-sm">
-            <span className="text-muted">Theme</span>
-            <select className="input" value="dark" disabled>
-              <option value="dark">Dark</option>
-            </select>
+            <span className="text-muted">Accent color</span>
+            <div className="flex flex-wrap gap-2">
+              {ACCENT_OPTIONS.map((accent) => (
+                <button
+                  key={accent}
+                  type="button"
+                  onClick={() => handleAccentChange(accent)}
+                  aria-pressed={localAccent === accent}
+                  className={`relative flex h-8 w-8 items-center justify-center rounded-full border-2 transition-all ${
+                    localAccent === accent
+                      ? "ring-2 ring-accent ring-offset-2 scale-105"
+                      : "border-transparent hover:border-border-strong"
+                  }`}
+                >
+                  <span className="h-6 w-6 rounded-full" style={{ backgroundColor: "var(--color-accent)" }} />
+                  {localAccent === accent && (
+                    <span className="absolute -right-1 -bottom-1 flex h-3 w-3 items-center justify-center rounded-full bg-accent text-[10px] font-bold">
+                      ✓
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+            <p className="mt-1 text-xs text-dim">
+              {ACCENT_DESCRIPTIONS[localAccent]}
+            </p>
           </label>
         </div>
         <p className="mt-2 text-xs text-dim">
           Uzbek and Russian translations are architecture-ready and arrive with a
-          later release. Light theme is planned.
+          later release.
         </p>
       </section>
 

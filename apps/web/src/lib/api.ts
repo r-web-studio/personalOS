@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import type { ZodType } from "zod";
+import { ZodError, type ZodType } from "zod";
 import { getSession } from "@/lib/auth/session";
 import type { SessionPayload } from "@/lib/auth/jwt";
 import { Prisma } from "@personal-os/db";
@@ -64,6 +64,10 @@ export async function requireUser(): Promise<SessionPayload> {
 
 export function handleRouteError(error: unknown): NextResponse {
   if (error instanceof ApiError) return fail(error.status, error.message);
+  if (error instanceof ZodError) {
+    const first = error.issues[0];
+    return fail(400, first ? `${first.path.join(".")}: ${first.message}` : "Invalid input");
+  }
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
     if (error.code === "P2002") return fail(409, "A record with this value already exists");
     if (error.code === "P2025") return fail(404, "Record not found");

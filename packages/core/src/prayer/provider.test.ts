@@ -134,6 +134,54 @@ describe("AladhanProvider", () => {
     }
   });
 
+  it("getMonth fetches the requested month's calendar", async () => {
+    const mockResponse = {
+      code: 200,
+      status: "OK",
+      data: [
+        {
+          timings: {
+            Fajr: "05:30 (TMT)",
+            Sunrise: "06:58 (TMT)",
+            Dhuhr: "12:15 (TMT)",
+            Asr: "15:05 (TMT)",
+            Maghrib: "17:30 (TMT)",
+            Isha: "18:58 (TMT)",
+          },
+        },
+        {
+          timings: {
+            Fajr: "05:31 (TMT)",
+            Sunrise: "06:59 (TMT)",
+            Dhuhr: "12:15 (TMT)",
+            Asr: "15:05 (TMT)",
+            Maghrib: "17:30 (TMT)",
+            Isha: "18:58 (TMT)",
+          },
+        },
+      ],
+    };
+
+    const originalFetch = global.fetch;
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => mockResponse,
+    });
+    global.fetch = fetchMock as any;
+
+    try {
+      const result = await aladhanProvider.getMonth(2026, 11, location, options);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock.mock.calls[0][0]).toContain("/calendar/2026/11");
+      expect(result).toHaveLength(2);
+      expect(result[0].timings.fajr).toBe("05:30");
+      expect(result[1].timings.fajr).toBe("05:31");
+      expect(result.every((r) => r.methodId === 3 && r.school === 1)).toBe(true);
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
   it("throws descriptive error when API returns failure", async () => {
     const originalFetch = global.fetch;
     global.fetch = vi.fn().mockResolvedValue({
